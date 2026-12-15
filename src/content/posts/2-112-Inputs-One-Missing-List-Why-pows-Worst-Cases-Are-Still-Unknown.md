@@ -2,6 +2,7 @@
 title: "2^112 Inputs, One Missing List: Why pow's Worst Cases Are Still Unknown"
 author: ntysdd
 pubDatetime: 2026-12-15T15:42:00Z
+modDatetime: 2026-12-15T16:06:00Z
 description: |
  CORE-MATH's pow is correctly rounded unless it prints an error message, because the general worst
  cases for x^y are still unknown. Every function still on the exception list takes two variables,
@@ -104,7 +105,8 @@ Fraction(5, 4) ** 23      # 11920928955078125 / 70368744177664
 `pow(1.5, 3)` is exactly representable; `pow(1.25, 23)` is exactly halfway between two doubles. The
 exponent 23 is the first one for which 5^n needs 54 bits (5^22 still fits in 52), which is what makes
 the result a midpoint instead of another exact value. On inputs like these, Ziv's strategy never
-terminates: more precision just confirms you are on the boundary, forever. They have to be detected and handled separately. Christoph Lauter's 2006 report
+terminates: more precision just confirms you are on the boundary, forever. They have to be detected
+and handled separately. Christoph Lauter's 2006 report
 [Exact and mid-point rounding cases of power(x,y)](https://ens-lyon.hal.science/ensl-00117433/) puts
 the number of exact-case arguments at *at least 2^35*, and notes that simple tests on `x` and `y` do
 not suffice to find them. Lauter and Lefèvre's [rounding boundary test](https://ieeexplore.ieee.org/document/4663059)
@@ -178,11 +180,12 @@ of Lefèvre, Muller and Tisserand) searches a binade of `N` inputs in about `O(N
 the function with line segments and bounding how close a segment can pass to a lattice point. The
 [SLZ algorithm](https://ieeexplore.ieee.org/document/1388198) of Stehlé, Lefèvre and Zimmermann
 (IEEE TC, 2005) reduces the problem to Coppersmith's method for finding small values of polynomials
-via lattice reduction, reaching `O(N^{(d+1)/(2d+1)+ε})` for a degree-`d` approximation (`N^{4/7}` for
-`d = 2`), and it can certify the *absence* of worst cases closer than `N^{-k}` in `O(N^{1/2+ε})`.
-These are genuinely sublinear, and they are how the one-variable lists got finished. The CORE-MATH
-lists are mostly computed with Zimmermann's [BaCSeL](https://gitlab.inria.fr/zimmerma/bacsel) tool,
-and the partial pow search itself ran on computer resources from CERN and Grid 5000.
+via lattice reduction, reaching `O(N^{(d+1)/(2d+1)+ε})` for a degree-`d` approximation, with a
+detailed analysis for `d = 2` bringing that to `O(N^{4/7+ε})` (against the `O(N^{2/3+ε})` of
+Lefèvre's algorithm); for larger `d` it can also certify the *absence* of worst cases closer than
+`N^{-k}` in `O(N^{1/2+ε})`. These are genuinely sublinear, and they are how the one-variable lists got
+finished. The CORE-MATH lists are mostly computed with Zimmermann's [BaCSeL](https://gitlab.inria.fr/zimmerma/bacsel)
+tool, and the partial pow search itself ran on computer resources from CERN and Grid 5000.
 
 But SLZ is a one-variable algorithm; the title says so. You could fix `y` and search `x^y` as a
 function of `x`, but there are astronomically many relevant exponents, each needing its own search;
@@ -200,10 +203,10 @@ To make "hard" concrete, here is a genuine hard-to-round case from Hubrecht's
 [CIRM 2024 slides](https://www.cirm-math.fr/RepOrga/3047/Slides/Hubrecht.pdf):
 
 ```
-pow(0.5233183843029624, 0.3125) ≈ (7357057369810935 + 2^-53.14...) · 2^-52
+pow(0.5233183843029624, 0.3125) ≈ (7357057369810935 + 2^-53.14...) · 2^-53
 ```
 
-The exact result sits about `2^-53.14` ulp above the binary64 value `7357057369810935 · 2^-52`. That
+The exact result sits about `2^-53.14` ulp above the binary64 value `7357057369810935 · 2^-53`. That
 is roughly 53 extra agreeing bits on top of the 53 you started with, about 106 bits before the
 deciding bit. You can check it in a few lines of `mpmath`, using the exact binary64 value of the
 decimal (not the decimal itself, which differs by a fraction of an ulp and changes the answer):
