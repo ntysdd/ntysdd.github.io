@@ -2,7 +2,7 @@
 title: "Three Gaps at Most: the Theorem Behind Fibonacci Hashing"
 author: ntysdd
 pubDatetime: 2026-12-18T14:35:00Z
-modDatetime: 2026-12-18T18:03:00Z
+modDatetime: 2026-12-18T18:51:00Z
 description: |
  Points {kα} cut the circle into arcs of at most three lengths, with the longest the sum of the
  other two. The theorem explains why Fibonacci hashing uses the golden-ratio multiplier, and what
@@ -55,10 +55,11 @@ length zero. Below, a *gap* means one of these arcs between consecutive points.
 
 ## How the gaps change as `n` grows
 
-The arcs do not even out gradually the way points dropped at random would. At every step the new
-point lands inside one existing arc and splits it in two; the other arcs are untouched. The pieces
-of the split arc are forced too: one piece is the current *shortest* arc, and the other is *longest
-minus shortest*. Here are the first seven steps for `α = √2 − 1`:
+The arcs do not even out gradually the way points dropped at random would. Once two points are on
+the circle, each new point lands inside one existing arc and splits it in two; the other arcs are
+untouched. The pieces of the split arc are forced too: one piece has the current *shortest* length,
+and the other has length *longest minus shortest*. Here are the states for `n = 2` through `8` for
+`α = √2 − 1`:
 
 ![Seven circles showing the points {kα} for n = 2 through 8, with arcs coloured by whether they are the shortest, middle, or longest length present at that step.](/images/posts/three-gaps-at-most/steps.svg)
 
@@ -69,19 +70,22 @@ A numerical check up to `n = 300` finds zero exceptions for `α = √2 − 1`, `
 and `π − 3`: **the new point always lands in one of the longest arcs, and the two pieces are always
 the current shortest length and (longest − shortest).** The general statement is Proposition 4.2 of
 [van Ravenstein's 1988 paper](https://doi.org/10.1017/s1446788700031062) on the theorem; the
-argument below uses it as a lemma. For `α = √2 − 1` the values of `n` where only two lengths remain
-come in two families: `n = 2, 5, 12, 29, 70, 169, ...`, the denominators of the fractions obtained
-by truncating the continued fraction `√2 − 1 = [0; 2, 2, 2, ...]`, and
-`n = 3, 7, 17, 41, 99, 239, ...`, the sums of consecutive denominators. At `n = 100` the three
-lengths are `99 − 70√2`, `99√2 − 140`, and `29√2 − 41`.
+argument below uses it as a lemma.
 
-Why the count never passes three. Before a split the lengths are either two values `S < L` or
-three values `S < M < L` with `M = L − S`. Splitting one `L` replaces it by `S` and `L − S` and
-removes one copy of `L`. In the three-value case `L − S = M`, so no new value appears and the list
-merely loses a copy of `L` until it is gone. In the two-value case the split creates `L − S`; if
-copies of `L` remain, the lengths become `S`, `L − S`, and `L`, with `L = S + (L − S)`, and if that
-was the last copy the set of lengths drops back to two. Either way there are at most three values,
-and a new value appears only once.
+Why the count never passes three. Once there are at least two points, before a split the lengths
+are either two values `S < L` or three values `S < M < L` with `M = L − S`. Splitting one `L`
+removes one copy of `L` and adds one copy of `S` and one of `L − S`. In the three-value case
+`L − S = M`, so no new value appears and the set of lengths is unchanged until the last copy of
+`L` is gone; then only `S` and `M` remain. In the two-value case the split creates `L − S`: if
+copies of `L` remain, the lengths become `S`, `L − S`, and `L`, with `L = S + (L − S)`; if that was
+the last copy, the set of lengths drops back to two. Either way there are at most three values, and
+a new value appears only in the two-value case, with one copy.
+
+For `α = √2 − 1` the values of `n` where only two lengths remain come in two families:
+`n = 2, 5, 12, 29, 70, 169, ...`, the denominators of the fractions obtained by truncating the
+continued fraction `√2 − 1 = [0; 2, 2, 2, ...]`, and `n = 3, 7, 17, 41, 99, 239, ...`, the sums of
+consecutive denominators. At `n = 100` the three lengths are `99 − 70√2`, `99√2 − 140`, and
+`29√2 − 41`.
 
 ## The golden ratio spaces the circle most evenly
 
@@ -100,8 +104,8 @@ worst ratio of longest arc to shortest arc:
 ratio exactly `φ`. At `n = 100` they are
 `0.00502499874064149021` (11 copies), `0.00813061875578334875` (45 copies), and
 `0.01315561749642483896` (44 copies), each exactly `φ` times the previous one. So the worst ratio is
-`φ²`, reached whenever all three lengths are present; at `n = 2, 3, 5, 8, 13, ..., 144` there are
-only two lengths, exactly `φ` apart.
+`φ²`, reached whenever all three lengths are present; at the Fibonacci values
+`n = 2, 3, 5, 8, 13, ...` there are only two lengths, exactly `φ` apart.
 
 The reason is the continued fraction of `1/φ = [0; 1, 1, 1, ...]`, whose truncations have denominators
 equal to the Fibonacci numbers `F_k`. With `F_0 = 0, F_1 = 1`, the identity
@@ -109,9 +113,11 @@ equal to the Fibonacci numbers `F_k`. With `F_0 = 0, F_1 = 1`, the identity
 `k ≥ 2`, `||F_k α|| = φ^{−k}`, where `||x||` is the distance from `x` to the nearest integer.
 For `F_k < n < F_{k+1}` the three gap lengths are consecutive powers of `φ`, namely `φ^{−k}`,
 `φ^{−(k−1)}`, `φ^{−(k−2)}`, so their ratio is at most `φ²`; at `n = F_k` the smallest of these,
-`φ^{−k}`, has not appeared yet and only `φ^{−(k−1)}` and `φ^{−(k−2)}` remain. Because every entry
-in the continued fraction of `1/φ` is 1, `φ` is the irrational that is hardest to approximate by
-fractions (Hurwitz's theorem), so no irrational step size has a worst ratio below `φ²`.
+`φ^{−k}`, has not appeared yet and only `φ^{−(k−1)}` and `φ^{−(k−2)}` remain. A standard corollary
+of the continued-fraction description is that the worst ratio at the scale of a convergent is
+governed by the next entry in the continued fraction of `α`; the smallest entry is 1, so the
+all-ones expansion minimizes the ratio. This is the same extremal case as Hurwitz's theorem (up to
+equivalent expansions), and it is why no irrational step size has a worst ratio below `φ²`.
 
 For any `n`, the smallest arc is no longer than the average `1/n`, so the largest arc is at most
 `φ²/n`.
@@ -148,8 +154,8 @@ keys, but not forever. With the 32-bit constant the gap ratio before rounding to
 slightly above `φ²` at `n = 6` (`2.618034003`), reaches `2.61825` at `n = 611` and `3.22` by
 `n = 28658`; the 64-bit constant agrees with `1/φ` for far longer, and its continued fraction still
 eventually stops matching `1/φ`. Rounding positions down to slot numbers is a second approximation:
-distinct point gaps can round into the same slot spacing, so the slot spacings of a real table
-need not be limited to three values.
+an arc of fixed length can span either `floor(2^b L)` or `ceil(2^b L)` slots depending on where its
+endpoints fall, so the slot spacings of a real table need not be limited to three values.
 
 The hex constant that looks like numerology in a source file is that step scaled to the word size
 and rounded down.
