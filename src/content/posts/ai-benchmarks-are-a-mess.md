@@ -2,14 +2,13 @@
 title: "AI Benchmarks Are a Mess: How Broken Graders and Flawed Leaderboards Mislead Everyone"
 author: ntysdd
 pubDatetime: 2026-12-27T13:30:00Z
-modDatetime: 2026-12-27T13:39:00Z
+modDatetime: 2026-12-27T13:53:00Z
 description: |
  A benchmark score is the output of a program. Almost nobody reads the program. Four audits of
  agent benchmarks disagree on the numbers because they count different things, and the grader is
  often the problem.
 tags:
   - AI
-  - Benchmarks
 ---
 
 > A benchmark score is the output of a program. Almost nobody reads the program.
@@ -39,8 +38,9 @@ grader source; the Docker reproduction was not rerun here. This is a reported, r
 tied to one revision, not a claim about every current DeepSWE run.
 
 As of December 27, 2026 the issue has zero replies, no labels, and is still open, and the code on
-the benchmark's `main` branch is byte-identical to the pinned commit. Nobody has disputed the
-finding. Nobody has patched it either.
+the benchmark's `main` branch is byte-identical to the pinned commit (`0b9fabb`). The absence of a
+maintainer response does not validate the finding, but the published reproduction remains available
+for inspection.
 
 ## 2. The benchmark had already written this attack down
 
@@ -172,8 +172,8 @@ asks whether a good submission gets turned away. Each audit counts a different u
 version is not automatically comparable with an earlier release.
 
 Datacurve's launch post, on May 26, 2026, reported a low error rate and deserves weight. It drew 30
-tasks at random from DeepSWE and from SWE-bench Pro, ran 3 rollouts each across 10 frontier agent
-configurations, and had an LLM analyzer read every trajectory alongside the task definition,
+tasks at random from DeepSWE and from SWE-bench Pro, ran repeated agent rollouts across frontier
+agent configurations, and had an LLM analyzer read every trajectory alongside the task definition,
 reference solution, and verifier output. Over 735 reviewed DeepSWE rollouts it reported 0.3 percent
 false positives and 1.1 percent false negatives; over 789 SWE-bench Pro rollouts, 8.5 percent and
 24.0 percent. The analyzer disagreed with the SWE-bench Pro verifier on 32 percent of trials and
@@ -189,18 +189,23 @@ overlap. Neither headline should be quoted as an error rate for the field.
 
 ## 6. A good average score can still produce a bad ranking
 
-`MockBuffer.readline()` never advances its stream cursor. That single bug is why LiveCodeBench, the
-highest-Precision benchmark in Fidian's study at 98.1 percent, lands at a pairwise rank fidelity of
-`τ = −0.03`. Zero means the leaderboard is no better than a random ordering. On Harvey LAB the
-number is worse, `τ = −0.29`: the All-Pass rubric grader inverted the top of that board, dropping
-the top four Oracle models eight to ten places.
+`MockBuffer.readline()` never advances its stream cursor, one of several LiveCodeBench harness
+defects Fidian reports. The others include a stdin mock that mishandles `sys.stdin.buffer`, a stdout
+replacement without `.buffer`, and source wrapping that breaks module-level helper classes. These
+defects affect particular implementation styles, and together they leave LiveCodeBench, the
+highest-Precision benchmark in the study at 98.1 percent, at a pairwise rank fidelity of `τ = −0.03`.
+That number is not a claim about the models: binary stdin is a standard interface the mock failed to
+implement faithfully. On Harvey LAB the figure is worse, `τ = −0.29`: the All-Pass rubric grader
+inverted the top of that board, dropping the top four Oracle models eight to ten places.
 
 Fidian's corpus covers 20 frontier agent benchmarks, 17 models, and roughly 50,000 rollouts. The
 move is to stop counting bugs and ask whether they move models. It measures three properties:
 Precision (of the outputs the official grader accepts, how many are genuinely valid), Recall (of
-the genuinely valid outputs, how many the official grader accepts), and pairwise rank fidelity `τ`
-(whether the official board preserves the statistically significant ordering of model pairs that
-the reference Oracle finds).
+the genuinely valid outputs, how many the official grader accepts), and Fidian's own pairwise rank
+fidelity `τ`: the cosine similarity between the official and Oracle verdict vectors over the 66
+model pairs, where each pair is +1, -1, or 0 depending on whether one model is significantly better
+or the comparison is unresolved. Zero means no net agreement; negative values mean systematic
+disagreement.
 
 Across its 20-benchmark macro average, Fidian reports 79.2 percent Precision and 68.5 percent
 Recall: roughly one in five accepted outputs judged invalid, and roughly three in ten valid outputs
@@ -225,8 +230,8 @@ shifts all scores together; an error correlated with the model changes which one
 
 Two examples show opposite failure modes. On LiveCodeBench, GPT-6.2 Astra and GPT-6.2 Sol were both
 100 percent accurate under the Oracle on the sampled tasks, but the official grader put them 12th
-and 11th because both read binary from `sys.stdin.buffer`, which trips the mock; implementations
-using plain `input()` pass untouched. On SWE-bench Pro V2, 85.2 percent Precision and 97.1 percent
+and 11th, partly because both read binary from `sys.stdin.buffer`, which trips the mock;
+implementations using plain `input()` pass untouched. On SWE-bench Pro V2, 85.2 percent Precision and 97.1 percent
 Recall still erase 37 of 43 Oracle-separated model pairs at `τ = +0.29`. The benchmark verifier
 compressed all twelve core models into a 91 to 97.5 percent band, while the Oracle spread them across
 72.5 to 94.0 percent. Qwen4 Max moves from eighth under the Oracle to first under the verifier;
@@ -257,11 +262,14 @@ and it does not show that any production RL run learned to exploit a benchmark b
 Fidian's Oracle is stronger than a single model judge: an agentic verification workflow with
 human-in-the-loop expert review inside each recorded task container, with access to workspace
 files, execution trace, grader scripts, and rubrics. Its headline figure is about 95 percent
-population-level accuracy, but that is extrapolated from the human-reviewed subset (the
-disagreements between Oracle and official grader, several hundred rollouts, with roughly 74 percent
-human-reviewed accuracy), not from a random sample of all rollouts.
+population-level accuracy, estimated from a confidence-stratified human review: roughly 90 percent
+accuracy on high-confidence disagreements and 74 percent on the harder low-confidence subset. That
+is not a random audit of all rollouts; cases where the official grader and the Oracle agree are not
+independently sampled at the same scale, leaving correlated errors as an acknowledged blind spot.
+The task coverage is sampled too: about 1,818 distinct tasks were evaluated across the twenty
+benchmarks.
 
-Fidian names the blind spot itself: "because Oracle review escalates primarily on verifier
+Fidian names that blind spot itself: "because Oracle review escalates primarily on verifier
 disagreements, correlated errors where both the official grader and offline Oracle err in the same
 direction could remain undetected without random-sample human reviews of agreeing rollouts." The
 rankings also describe model-plus-harness pairs, not models in the abstract. And there is a
@@ -294,19 +302,21 @@ the empty-patch control built into the design ("reward 0 by construction") but l
 infrastructure-only case, which is the one that would have caught this.
 
 Audit in both directions, and sample the agreements too. Random sampling estimates common error
-rates; adversarial testing finds structural weaknesses. Adversarial testing overwhelmingly finds
-false positives, because a false positive needs only a plausible-looking shortcut, while a false
-negative needs a specific unlucky interaction between a correct patch and the grading machinery,
-which is why Epoch AI's task-level review found 23 of them. Both approaches concentrate on cases
-where something looks wrong, so cases where the official grader and the independent auditor agree
-should be sampled too. Otherwise correlated errors sit comfortably inside the agreement set.
+rates; adversarial testing finds structural weaknesses. The two error classes also need different
+audit strategies: adversarial testing naturally concentrates on false positives, while finding false
+negatives requires checking whether legitimate implementations are rejected by the grading
+machinery. An audit that looks only for one direction of error will systematically miss the other,
+and both approaches concentrate on cases where something looks wrong, so cases where the official
+grader and the independent auditor agree should be sampled too. Otherwise correlated errors sit
+comfortably inside the agreement set.
 
 Report ranking fidelity separately from pass rate, with provenance attached: precision, recall,
 uncertainty intervals, and pairwise rank fidelity on a stratified sample, plus the model, harness,
 prompt, toolset, reasoning budget, retry policy, environment image, and verifier version attached
-to every result. A saturated score is a claim about the grader's precision, not about the models:
-before retiring a benchmark because everyone scores above 90 percent, check whether the grader can
-tell a complete solution from a plausible incomplete one. Version the whole measurement system and
+to every result. A saturated leaderboard does not necessarily mean the models are equally capable;
+it may also mean that the benchmark has lost the ability to distinguish them. Before declaring a
+benchmark solved, verify that its grader can still separate complete solutions from plausible but
+incomplete ones. Version the whole measurement system and
 publish the receipts: task version, source commit, container digest, grader version, test patch,
 model identifier, harness configuration, and aggregation rule, along with reproduction material
 and a plain account of what the grader got wrong. Epoch AI published the tasks it found broken,
@@ -336,7 +346,9 @@ score is used to select outputs, they become the target.
 
 The response is to treat benchmarks as software that gets reviewed, tested, versioned, and audited
 by people who did not write them, and to publish enough evidence that somebody else can disagree
-with you. A benchmark is only as reliable as the system that grades it.
+with you. This is not a verdict on every benchmark; it is a warning about specific graders and
+revisions whose defects can be inspected. A benchmark is only as reliable as the system that grades
+it.
 
 ---
 
