@@ -2,7 +2,7 @@
 title: "AI Benchmarks Are a Mess: How Broken Graders and Flawed Leaderboards Mislead Everyone"
 author: ntysdd
 pubDatetime: 2026-12-27T13:30:00Z
-modDatetime: 2026-12-27T13:53:00Z
+modDatetime: 2026-12-27T14:09:00Z
 description: |
  A benchmark score is the output of a program. Almost nobody reads the program. Four audits of
  agent benchmarks disagree on the numbers because they count different things, and the grader is
@@ -37,10 +37,10 @@ benchmark's own repo, pinned to commit `0b9fabb`. This account relies on that is
 grader source; the Docker reproduction was not rerun here. This is a reported, reproducible finding
 tied to one revision, not a claim about every current DeepSWE run.
 
-As of December 27, 2026 the issue has zero replies, no labels, and is still open, and the code on
-the benchmark's `main` branch is byte-identical to the pinned commit (`0b9fabb`). The absence of a
-maintainer response does not validate the finding, but the published reproduction remains available
-for inspection.
+As of December 27, 2026 the issue has zero replies, no labels, and is still open, and the
+`grader.py` and `test.sh` files on `main` remain byte-identical to the pinned revision (`0b9fabb`).
+The absence of a maintainer response does not validate the finding, but the published reproduction
+remains available for inspection.
 
 ## 2. The benchmark had already written this attack down
 
@@ -161,7 +161,7 @@ reasons are specific.
 |---|---|---|
 | Datacurve, May 2026 | Reviewed rollouts from 30 randomly drawn tasks | Error frequency in a small random sample, judged by an LLM analyzer |
 | Epoch AI, Sep 2026 | Tasks with at least one confirmed false negative | A lower bound on task-level false-negative exposure in v1.1 |
-| Tokenless, Sep–Oct 2026 | Reproduced grading defects on one pinned commit | That specific grading paths can be exploited; not a rate of exploitation |
+| Tokenless, Sep–Oct 2026 | Findings across three benchmark versions, each tied to a specific task revision | That specific grading paths can be exploited; not a rate of exploitation |
 | Fidian, Dec 2026 | Rollout-level official-vs-Oracle comparisons across 20 benchmarks | Precision, recall, and ranking distortion relative to its own Oracle |
 
 The methods also start from different priors. Tokenless's design notes open with an observation it
@@ -181,11 +181,16 @@ with the DeepSWE verifier on 1.4 percent. Trials with API errors, timeouts, and 
 harness failures were excluded from the denominators.
 
 The later audits do not refute that. They ask different questions: the May audit sampled 30 tasks
-with a model as judge, while the September and October audits looked for structural weaknesses with
-a strong model and adversarial intent. A random sample finds common errors; it does not find the
-one file nobody thought to reset. Tokenless went deep on three benchmarks (DeepSWE 1.1,
-Terminal-Bench 4.0, BFCL v4), which are three of Fidian's twenty, and their evidence sets barely
-overlap. Neither headline should be quoted as an error rate for the field.
+with a model as judge; Epoch searched model-generated trajectories for false negatives and
+manually confirmed them; Tokenless used targeted adversarial probes to find grader bypasses. Both
+examined structural weaknesses, but they looked for different classes of failure. A random sample
+finds common errors; it does not find the one file nobody thought to reset.
+
+Tokenless went deep on three benchmark releases: DeepSWE 1.1, Terminal-Bench 4.0, and BFCL v4.
+Fidian's study includes DeepSWE 1.1 and Terminal-Bench 4.1, but not BFCL v4. The only exact
+benchmark-version overlap is DeepSWE 1.1; their rollout sets and audit methods are not directly
+comparable, and their task-level overlap is not established without a task-by-task crosswalk.
+Neither headline should be quoted as an error rate for the field.
 
 ## 6. A good average score can still produce a bad ranking
 
@@ -201,11 +206,12 @@ inverted the top of that board, dropping the top four Oracle models eight to ten
 Fidian's corpus covers 20 frontier agent benchmarks, 17 models, and roughly 50,000 rollouts. The
 move is to stop counting bugs and ask whether they move models. It measures three properties:
 Precision (of the outputs the official grader accepts, how many are genuinely valid), Recall (of
-the genuinely valid outputs, how many the official grader accepts), and Fidian's own pairwise rank
-fidelity `τ`: the cosine similarity between the official and Oracle verdict vectors over the 66
-model pairs, where each pair is +1, -1, or 0 depending on whether one model is significantly better
-or the comparison is unresolved. Zero means no net agreement; negative values mean systematic
-disagreement.
+the genuinely valid outputs, how many the official grader accepts), and Fidian's own
+confidence-interval-filtered pairwise rank fidelity `τ`: the cosine similarity between the official
+and Oracle verdict vectors over the 66 model pairs, where each pair is `+1`, `−1`, or `0` depending
+on which model is significantly better or whether the comparison is unresolved. Values near zero
+indicate little agreement between the two orderings; negative values mean they disagree more often
+than they agree on resolved pairs.
 
 Across its 20-benchmark macro average, Fidian reports 79.2 percent Precision and 68.5 percent
 Recall: roughly one in five accepted outputs judged invalid, and roughly three in ten valid outputs
@@ -261,13 +267,13 @@ and it does not show that any production RL run learned to exploit a benchmark b
 
 Fidian's Oracle is stronger than a single model judge: an agentic verification workflow with
 human-in-the-loop expert review inside each recorded task container, with access to workspace
-files, execution trace, grader scripts, and rubrics. Its headline figure is about 95 percent
-population-level accuracy, estimated from a confidence-stratified human review: roughly 90 percent
-accuracy on high-confidence disagreements and 74 percent on the harder low-confidence subset. That
-is not a random audit of all rollouts; cases where the official grader and the Oracle agree are not
-independently sampled at the same scale, leaving correlated errors as an acknowledged blind spot.
-The task coverage is sampled too: about 1,818 distinct tasks were evaluated across the twenty
-benchmarks.
+files, execution trace, grader scripts, and rubrics. During human calibration, the automated Oracle
+was judged correct on roughly 90 percent of high-confidence disagreements and 74 percent of the
+harder low-confidence cases; Fidian uses this confidence-stratified review to estimate roughly
+95 percent population-level Oracle accuracy. That is not a random audit of all rollouts; cases
+where the official grader and the Oracle agree are not independently sampled at the same scale,
+leaving correlated errors as an acknowledged blind spot. The task coverage is sampled too: about
+1,818 distinct tasks were evaluated across the twenty benchmarks.
 
 Fidian names that blind spot itself: "because Oracle review escalates primarily on verifier
 disagreements, correlated errors where both the official grader and offline Oracle err in the same
@@ -324,12 +330,15 @@ with the mechanism attached, so a maintainer can look at the code that breaks.
 
 Is patching the grader enough? The only systematic study of that lives in Fidian's Section 5, and
 the answer is no. The authors hand-wrote 83 targeted test patches across Terminal-Bench 4.1 and
-DeepSWE 1.1 and re-graded a fresh holdout cohort. The patches resolved 34 to 50 percent of existing
-disagreements, left 51 to 66 percent unresolved, and introduced new regressions on 5 to 16 percent
-of previously agreeing rollouts. The net effect was +13.1 percentage points on Terminal-Bench 4.1
-and −8.1 percentage points on DeepSWE 1.1. Repairing a grader helps; it does not close the gap, and
-on some benchmarks a patch that answers one set of complaints breaks another. Those obligations are
-a floor, not a solution.
+DeepSWE 1.1 and re-graded a fresh holdout cohort. The patches resolved 49.5 percent of existing
+disagreements on Terminal-Bench and 34.2 percent on DeepSWE, leaving 50.5 percent and 65.8 percent
+unresolved, and introduced new regressions on 4.6 percent and 16.4 percent of previously agreeing
+rollouts. The reported pass-rate shifts were +13.1 percentage points on Terminal-Bench 4.1 and
+−8.1 percentage points on DeepSWE 1.1. Those are pass-rate shifts, not net error counts: Fidian
+separately reports 84 fewer grading errors across 481 Terminal-Bench holdout rollouts and 110 fewer
+across 817 DeepSWE holdout rollouts. Repairing a grader helps; it does not close the gap, and on
+some benchmarks a patch that answers one set of complaints breaks another. Those obligations are a
+floor, not a solution.
 
 ## Conclusion
 
